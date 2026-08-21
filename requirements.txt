@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pytesseract
+rapidfuzz
+gspread
+google-auth
+pillow
+opencv-python-headless
+numpy

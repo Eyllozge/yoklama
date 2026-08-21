@@ -1,0 +1,6 @@
+{
+  "name": "Lawducation Yoklama Otomasyonu",
+  "description": "Zoom ekran görüntülerini OCR ile okuyup Google Sheets yoklama listesiyle otomatik eşleştiren ve işleyen yönetim paneli.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
