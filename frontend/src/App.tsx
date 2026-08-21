@@ -33,12 +33,16 @@ import {
 
 const STORAGE_KEY_CONFIG = 'lawducation_sheet_config_v1';
 
+// Backend adresi burada sabit — deploy ettiğinde tek satır değiştir, yeter.
+// Yerelde test için http://localhost:8000, deploy sonrası kendi URL'inle değiştir.
+const BACKEND_URL = 'http://localhost:8000';
+
 const DEFAULT_CONFIG: SheetConfig = {
   sheetId: '',
   worksheet: 'Yoklama',
   rosterCol: 'A',
   attendanceCol: 'E',
-  backendUrl: '', // Placeholder for {BURAYA_DEPLOY_URL}
+  backendUrl: BACKEND_URL,
 };
 
 export default function App() {
@@ -47,7 +51,10 @@ export default function App() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_CONFIG);
       if (saved) {
-        return { ...DEFAULT_CONFIG, ...JSON.parse(saved) };
+        const parsed = JSON.parse(saved);
+        // Daha önce boş kaydedilmiş bir backendUrl varsayılanı ezmesin
+        if (!parsed.backendUrl) parsed.backendUrl = BACKEND_URL;
+        return { ...DEFAULT_CONFIG, ...parsed };
       }
     } catch {
       // ignore
