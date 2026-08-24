@@ -35,7 +35,7 @@ const STORAGE_KEY_CONFIG = 'lawducation_sheet_config_v1';
 
 // Backend adresi burada sabit — deploy ettiğinde tek satır değiştir, yeter.
 // Yerelde test için http://localhost:8000, deploy sonrası kendi URL'inle değiştir.
-const BACKEND_URL = 'http://localhost:8000';
+const BACKEND_URL = 'https://yoklama-llxd.onrender.com'; 
 
 const DEFAULT_CONFIG: SheetConfig = {
   sheetId: '',
