@@ -38,6 +38,16 @@ CREDS_PATH = "service_account.json"
 MATCH_THRESHOLD = 85
 OCR_LANG = "tur+eng"
 
+# Windows'ta Tesseract genelde PATH'e otomatik eklenmiyor.
+# Varsayılan kurulum yolunu burada sabitliyoruz — kendi kurulum yolun
+# farklıysa (özel bir klasöre kurduysan) aşağıdaki satırı güncelle.
+import platform
+if platform.system() == "Windows":
+    _default_path = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+    import os
+    if os.path.exists(_default_path):
+        pytesseract.pytesseract.tesseract_cmd = _default_path
+
 
 @dataclass
 class MatchResult:
@@ -49,18 +59,27 @@ class MatchResult:
 
 
 def preprocess_image_bytes(image_bytes: bytes):
+    """Zoom kutucuklarındaki isim etiketlerini OCR için hazırla.
+
+    Not: Agresif threshold/binarize denendi ama Zoom'un karışık arka planlarında
+    (koyu şeritler + renkli avatar kareleri karışık) ismi bozuyordu. Gerçek test
+    görüntülerinde en iyi sonucu sade gri tonlama + 2x büyütme verdi.
+    """
     arr = np.frombuffer(image_bytes, np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    gray = cv2.convertScaleAbs(gray, alpha=1.4, beta=10)
-    gray = cv2.medianBlur(gray, 3)
-    _, thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-    return thresh
+    h, w = gray.shape
+    upscaled = cv2.resize(gray, (w * 2, h * 2), interpolation=cv2.INTER_CUBIC)
+    return upscaled
 
 
 def extract_names_raw(image_bytes: bytes) -> list[str]:
     processed = preprocess_image_bytes(image_bytes)
-    raw_text = pytesseract.image_to_string(processed, lang=OCR_LANG)
+    # --psm 11: "sparse text" modu. Zoom galerisi gibi karışık, düzensiz
+    # yerleşimli sayfalarda varsayılan moddan (tüm sayfayı tek blok gibi
+    # okuma) çok daha iyi kapsama sağlıyor — video kutucuğu üstündeki
+    # yarı saydam isim etiketleri gibi zor satırları da yakalıyor.
+    raw_text = pytesseract.image_to_string(processed, lang=OCR_LANG, config="--psm 11")
     candidates = []
     for line in raw_text.splitlines():
         line = line.strip()
@@ -68,9 +87,25 @@ def extract_names_raw(image_bytes: bytes) -> list[str]:
             continue
         if re.search(r"katılımcı|participant|mute|host|\d{2}:\d{2}", line, re.I):
             continue
-        if re.match(r"^[A-Za-zÇĞİÖŞÜçğıöşü\s.\-']{3,40}$", line):
-            candidates.append(line)
+        # Satırın tamamı yerine, içindeki en uzun "isim benzeri" alt diziyi
+        # çıkar — satır başı/sonundaki mikrofon ikonu kalıntıları, tek
+        # rakamlar gibi gürültüler tüm satırı geçersiz kılmasın.
+        name_chunks = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü][A-Za-zÇĞİÖŞÜçğıöşü.\-'\s]{2,40}", line)
+        if name_chunks:
+            best_chunk = max(name_chunks, key=len).strip()
+            if len(best_chunk) >= 3:
+                candidates.append(best_chunk)
     return candidates
+
+
+TR_MAP = str.maketrans("üöçşğıÜÖÇŞĞİ", "uocsgiUOCSGI")
+
+
+def normalize_tr(s: str) -> str:
+    """OCR'ın sık bozduğu Türkçe karakterleri (ü,ö,ç,ş,ğ,ı) sadeleştirip
+    skorlama tutarlılığını artırır — orijinal isim ekranda değişmeden kalır,
+    bu sadece eşleştirme skoru için kullanılır."""
+    return s.translate(TR_MAP).lower()
 
 
 def clean_name(name: str) -> str:
@@ -82,14 +117,17 @@ def clean_name(name: str) -> str:
 
 
 def match_against_roster(ocr_names: list[str], roster: list[str]) -> list[MatchResult]:
+    roster_norm = [normalize_tr(r) for r in roster]
     results = []
     for raw in ocr_names:
         cleaned = clean_name(raw)
         if not cleaned:
             continue
-        best = process.extractOne(cleaned, roster, scorer=fuzz.WRatio)
+        cleaned_norm = normalize_tr(cleaned)
+        best = process.extractOne(cleaned_norm, roster_norm, scorer=fuzz.WRatio)
         if best:
-            matched_name, score, idx = best
+            _, score, idx = best
+            matched_name = roster[idx]  # orijinal (Türkçe karakterli) ismi göster
             status = "auto" if score >= MATCH_THRESHOLD else "review"
             results.append(MatchResult(raw, matched_name, score, idx, status))
         else:

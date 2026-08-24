@@ -152,9 +152,6 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
         <div className="mt-5 space-y-2.5">
           <div className="flex items-center justify-between text-xs text-[#756A6D] font-medium px-1">
             <span>Yüklenen Görüntüler ({files.length})</span>
-            <span className="text-[11px] text-[#8C8084]">
-              Her dosya için ayrı ayrı OCR ve eşleştirme çalıştırılır
-            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
